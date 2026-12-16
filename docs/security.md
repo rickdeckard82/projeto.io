@@ -27,20 +27,17 @@ alertas de vulnerabilidade a qualquer hora; `prisma`/`@prisma/client` exigem apr
 
 ### Vulnerabilidades conhecidas e aceitas
 
-Estado em 2026-11-25: `./scripts/audit.sh` passa (nada de severidade `high` ou acima). Sobram só avisos
-`moderate`, aceitos porque a correção exige trocar de versão principal e o caminho vulnerável não roda aqui:
-
-- **Backend — `glob`/`minimatch` via `@nestjs/cli`**: só no build (`nest build`); a correção exige o
-  `@nestjs/cli` 12.
-- **Frontend — `react-router` 6**: open redirect por barra invertida em `<Link>`/`useNavigate`, quando o
-  destino vem do usuário. O app só navega para caminhos próprios ou gerados pelo servidor; a correção
-  exige o React Router 7.
+Nenhuma. Em 2026-12-16, `npm audit` dá zero avisos em `backend`, `frontend` e `mobile`.
 
 `overrides` no `backend/package.json` forçam versões corrigidas de transitivas sem correção upstream
-na série atual: `effect` (do CLI `prisma` — a série 7.x do Prisma ainda depende de `effect` vulnerável)
-e `brace-expansion` 1.x (do `@nestjs/cli`). Ao subir o Prisma, confira se o override do `effect`
+na série atual: `effect` (do CLI `prisma` — a série 7.x do Prisma ainda depende de `effect` vulnerável),
+`brace-expansion` 1.x e `glob` (do `@nestjs/cli`; o do `glob` sai ao subir para o `@nestjs/cli` 12). Ao subir o Prisma, confira se o override do `effect`
 ainda é necessário (`npm ls effect`) e rode `prisma migrate deploy` + `migrate diff` contra um banco
 descartável antes do deploy.
+
+No `mobile/package.json`, os `overrides` cobrem `minimatch` (do `@expo/fingerprint`), `css-what` (do
+`react-native-svg`) e `decode-uri-component` (do `query-string` 7, usado pelo `expo-router`). Este último
+só existe corrigido em ESM e depende do shim em `mobile/metro.config.js`: remova os dois juntos.
 
 `react-markdown` (frontend) renderiza markdown de documentos sem `rehype-raw` / `skipHtml=false`,
 então HTML embutido no conteúdo é escapado — sem vetor de XSS por aí.

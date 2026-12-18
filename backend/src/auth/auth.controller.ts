@@ -6,6 +6,8 @@ import { TwoFactorService } from './two-factor.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { TwoFactorEnableDto } from './dto/two-factor-enable.dto.js';
 import { TwoFactorDisableDto } from './dto/two-factor-disable.dto.js';
 import { TwoFactorVerifyDto } from './dto/two-factor-verify.dto.js';
@@ -100,6 +102,23 @@ export class AuthController {
   @Post('resend-verification')
   async resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerification(dto.email);
+  }
+
+  /** Envia o link de redefinição de senha (resposta genérica: não revela se o e-mail existe). */
+  @Public()
+  @UseGuards(TurnstileGuard)
+  @Throttle({ default: { limit: 3, ttl: 300_000 } })
+  @Post('forgot-password')
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  /** Define a senha nova a partir do token recebido por e-mail. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('reset-password')
+  async resetPassword(@Body() dto: ResetPasswordDto, @ClientInfo() client: AuditClientInfo) {
+    return this.authService.resetPassword(dto.token, dto.password, client);
   }
 
   /**

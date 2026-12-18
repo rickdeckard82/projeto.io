@@ -7,6 +7,7 @@ import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { hashToken } from '../common/utils/token-hash.util.js';
+import { revokeUserAccess } from '../common/utils/revoke-access.util.js';
 
 const SAFE_SELECT = {
   id: true,
@@ -187,14 +188,7 @@ export class UsersService {
     const user = await this.prisma.user.update({ where: { id }, data, select: SAFE_SELECT });
     if (dto.password) {
       const keep = requester.id === id && currentRefreshToken ? hashToken(currentRefreshToken) : undefined;
-      await this.prisma.$transaction([
-        this.prisma.refreshToken.updateMany({
-          where: { userId: id, revokedAt: null, ...(keep ? { tokenHash: { not: keep } } : {}) },
-          data: { revokedAt: new Date() },
-        }),
-        this.prisma.trustedDevice.deleteMany({ where: { userId: id } }),
-        this.prisma.apiKey.deleteMany({ where: { userId: id } }),
-      ]);
+      await revokeUserAccess(this.prisma, id, keep);
     }
     return user;
   }

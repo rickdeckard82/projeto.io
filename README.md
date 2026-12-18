@@ -40,6 +40,8 @@ Com isso configurado, o fluxo de autocadastro passa a ser:
 
 Usuários criados por um Admin em **Configurações → Usuários** (`POST /users`) pulam esse fluxo inteiro (já nascem com e-mail confirmado) — a restrição vale só para o autocadastro público.
 
+**Esqueci minha senha:** o link na tela de login envia por e-mail um link de uso único, válido por 1 hora. Depende do SMTP configurado e de `FRONTEND_URL` apontar para o endereço público do app.
+
 Falhas de envio de e-mail (SMTP incorreto, credenciais inválidas etc.) ficam registradas no log do backend (`docker compose logs backend`) para diagnóstico, mesmo a resposta ao usuário sendo sempre uma mensagem genérica.
 
 ## Fluxo de verificação manual

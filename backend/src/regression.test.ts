@@ -7,7 +7,7 @@ import { ApiKeysService, isApiKeyIpAllowed } from './api-keys/api-keys.service.j
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { UsersController } from './users/users.controller.js';
-import { jwtAccessSecret, twoFactorChallengeSecret } from './common/config/security-env.js';
+import { jwtAccessSecret, passwordResetSecret, twoFactorChallengeSecret } from './common/config/security-env.js';
 import { literalNow, startOfLiteralToday } from './backup/backup-schedule.util.js';
 import { isPrivateAddress } from './notifications/channels/outbound-url.util.js';
 import { addRecurrenceInterval, WorkItemsService } from './work-items/work-items.service.js';
@@ -16,6 +16,7 @@ import { UsersService } from './users/users.service.js';
 import { hashToken } from './common/utils/token-hash.util.js';
 import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
+import { AuthService } from './auth/auth.service.js';
 import { TwoFactorService } from './auth/two-factor.service.js';
 import { encrypt } from './common/utils/crypto.util.js';
 
@@ -174,6 +175,50 @@ test('trocar a própria senha exige a atual e derruba as outras sessões', async
   // Admin trocando a senha de outro: não pede a atual e derruba todas as sessões dele.
   await service.update('u1', { password: 'senha-nova-123' }, { id: 'a1', globalRole: 'ADMIN' } as any, 'rt-admin');
   assert.equal(revoked[1].where.tokenHash, undefined);
+});
+
+test('link de redefinição de senha vale uma vez, expira e derruba os acessos', async () => {
+  const user = { id: 'u1', email: 'u1@x', isActive: true, passwordHash: await bcrypt.hash('senha-antiga', 4) };
+  const sent: string[] = [];
+  const revoked: any[] = [];
+  const prisma = {
+    smtpSettings: { findUnique: async () => ({}) },
+    user: {
+      findUnique: async ({ where }: any) => (where.id === 'u1' || where.email === 'u1@x' ? { ...user } : null),
+      updateMany: async ({ where, data }: any) => {
+        if (where.passwordHash !== user.passwordHash) return { count: 0 };
+        Object.assign(user, data);
+        return { count: 1 };
+      },
+    },
+    refreshToken: { updateMany: (args: any) => (revoked.push(args), args) },
+    trustedDevice: { deleteMany: (args: any) => args },
+    apiKey: { deleteMany: (args: any) => args },
+    $transaction: async (ops: unknown[]) => ops,
+  };
+  const jwt = new JwtService();
+  const mailer = { sendPasswordResetEmail: async (_to: string, token: string) => void sent.push(token) };
+  const service = new AuthService(prisma as any, jwt, mailer as any, { record: async () => {} } as any);
+
+  // Mesma resposta para conta existente, inexistente e em cooldown; só um e-mail sai.
+  const known = await service.forgotPassword('u1@x');
+  assert.deepEqual(await service.forgotPassword('ninguem@x'), known);
+  assert.deepEqual(await service.forgotPassword('u1@x'), known);
+  assert.equal(sent.length, 1);
+
+  const expired = jwt.sign({ sub: 'u1' }, { secret: passwordResetSecret(user.passwordHash), expiresIn: -1 });
+  const session = jwt.sign({ sub: 'u1' }, { secret: jwtAccessSecret() });
+  for (const bad of ['lixo', expired, session]) {
+    await assert.rejects(service.resetPassword(bad, 'senha-nova-123'), { status: 400 });
+  }
+  user.isActive = false;
+  await assert.rejects(service.resetPassword(sent[0], 'senha-nova-123'), { status: 400 });
+  user.isActive = true;
+
+  await service.resetPassword(sent[0], 'senha-nova-123');
+  assert.equal(await bcrypt.compare('senha-nova-123', user.passwordHash), true);
+  assert.equal(revoked.length, 1);
+  await assert.rejects(service.resetPassword(sent[0], 'outra-senha-123'), { status: 400 });
 });
 
 test('chave de API só é aceita dos IPs permitidos, quando a lista existe', () => {

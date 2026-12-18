@@ -19,7 +19,13 @@ import { hashToken } from '../common/utils/token-hash.util.js';
 import { TWO_FACTOR_CHALLENGE_PURPOSE } from './two-factor-challenge.constants.js';
 import { AuditService, AuditClientInfo } from '../audit/audit.service.js';
 import { AUDIT_ACTIONS } from '../audit/audit-actions.js';
-import { jwtAccessSecret, jwtRefreshSecret, twoFactorChallengeSecret } from '../common/config/security-env.js';
+import {
+  jwtAccessSecret,
+  jwtRefreshSecret,
+  passwordResetSecret,
+  twoFactorChallengeSecret,
+} from '../common/config/security-env.js';
+import { revokeUserAccess } from '../common/utils/revoke-access.util.js';
 
 const TWO_FACTOR_CHALLENGE_TTL = '5m';
 
@@ -27,6 +33,7 @@ const ACCESS_TOKEN_TTL = '15m';
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const VERIFICATION_TOKEN_TTL_MS = 48 * 60 * 60 * 1000; // 48 horas
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 segundos
+const PASSWORD_RESET_TTL = '1h';
 
 export interface AuthTokens {
   accessToken: string;
@@ -43,6 +50,8 @@ export interface AuthTokens {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /** shortcut: cooldown por usuário em memória, zera no restart; levar ao banco se houver mais de uma instância. */
+  private readonly passwordResetSentAt = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -245,6 +254,77 @@ export class AuthService {
     }
 
     return generic;
+  }
+
+  /**
+   * Envia o link de redefinição de senha. A resposta é a mesma exista ou não a conta, e o envio
+   * não é aguardado, para que nem a mensagem nem o tempo de resposta revelem quem tem cadastro.
+   * @throws ServiceUnavailableException - SMTP não configurado (vale para qualquer e-mail, não revela nada)
+   */
+  async forgotPassword(email: string) {
+    if (!(await this.prisma.smtpSettings.findUnique({ where: { id: 'singleton' } }))) {
+      throw new ServiceUnavailableException(
+        'Redefinição indisponível: servidor de e-mail não configurado. Contate um administrador.',
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (user?.isActive && Date.now() - (this.passwordResetSentAt.get(user.id) ?? 0) >= RESEND_COOLDOWN_MS) {
+      this.passwordResetSentAt.set(user.id, Date.now());
+      const token = this.jwtService.sign(
+        { sub: user.id },
+        { secret: passwordResetSecret(user.passwordHash), expiresIn: PASSWORD_RESET_TTL },
+      );
+      this.mailerService.sendPasswordResetEmail(user.email, token).catch((err) => {
+        this.logger.error('Falha ao enviar e-mail de redefinição de senha', err instanceof Error ? err.stack : err);
+      });
+    }
+
+    return { message: 'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha, válido por 1 hora.' };
+  }
+
+  /**
+   * Define a senha nova a partir do link de {@link forgotPassword} e derruba todos os acessos da
+   * conta. Não inicia sessão nem desliga o 2FA: o próximo login continua pedindo o código.
+   * @throws BadRequestException - link inválido, expirado ou já usado
+   */
+  async resetPassword(token: string, password: string, client?: AuditClientInfo) {
+    const invalid = () => new BadRequestException('Link inválido, expirado ou já usado. Peça um novo.');
+
+    // Lido sem validar só para achar o usuário: a assinatura depende do hash da senha dele.
+    const userId = this.jwtService.decode(token)?.sub;
+    const user =
+      typeof userId === 'string' ? await this.prisma.user.findUnique({ where: { id: userId } }) : null;
+    if (!user?.isActive) {
+      throw invalid();
+    }
+    try {
+      this.jwtService.verify(token, { secret: passwordResetSecret(user.passwordHash) });
+    } catch {
+      throw invalid();
+    }
+
+    // O hash antigo no filtro faz só um de dois usos simultâneos do mesmo link vencer.
+    const changed = await this.prisma.user.updateMany({
+      where: { id: user.id, passwordHash: user.passwordHash },
+      data: { passwordHash: await bcrypt.hash(password, 10) },
+    });
+    if (changed.count === 0) {
+      throw invalid();
+    }
+    await revokeUserAccess(this.prisma, user.id);
+    await this.auditService.record({
+      action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+      actorId: user.id,
+      actorLabel: user.email,
+      targetType: 'user',
+      targetId: user.id,
+      ip: client?.ip,
+      userAgent: client?.userAgent,
+      metadata: { self: true, via: 'email_reset' },
+    });
+
+    return { message: 'Senha redefinida. Entre com a nova senha.' };
   }
 
   /**

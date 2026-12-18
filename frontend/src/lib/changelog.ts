@@ -17,6 +17,14 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.23.0',
+    date: '2026-12-18',
+    changes: [
+      'Esqueceu a senha? O link "Esqueci minha senha" na tela de login envia por e-mail um link para definir uma nova, válido por 1 hora.',
+      'Administradores podem alterar a senha de outros usuários em Configurações → Usuários.',
+    ],
+  },
+  {
     version: '1.22.2',
     date: '2026-12-18',
     changes: [

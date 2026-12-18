@@ -6,7 +6,7 @@ const TOKEN_HEADER = 'x-turnstile-token';
 /**
  * Valida o token do Cloudflare Turnstile enviado pelo frontend no header `X-Turnstile-Token`,
  * chamando o `siteverify` do Cloudflare. Aplicado com `@UseGuards(TurnstileGuard)` nas rotas
- * públicas sensíveis (`login`, `register`).
+ * públicas sensíveis (`login`, `register`, `forgot-password`).
  *
  * Fica **inerte** quando `TURNSTILE_SECRET_KEY` não está configurada (desenvolvimento sem as
  * chaves) — o guard simplesmente libera. Falha de infraestrutura ao chamar o `siteverify`

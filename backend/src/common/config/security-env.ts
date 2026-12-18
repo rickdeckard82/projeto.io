@@ -86,3 +86,5 @@ export const jwtAccessSecret = () => process.env.JWT_ACCESS_SECRET || 'dev-acces
 export const jwtRefreshSecret = () => process.env.JWT_REFRESH_SECRET || 'dev-refresh-secret';
 /** Segredo próprio do token de desafio do 2FA: diferente do access, para o desafio nunca valer como sessão. */
 export const twoFactorChallengeSecret = () => `${jwtAccessSecret()}:2fa-challenge`;
+/** Inclui o hash da senha atual: trocar a senha invalida o link, que assim só vale uma vez. */
+export const passwordResetSecret = (passwordHash: string) => `${jwtAccessSecret()}:password-reset:${passwordHash}`;

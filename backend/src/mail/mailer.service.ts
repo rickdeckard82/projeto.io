@@ -50,6 +50,21 @@ export class MailerService {
     });
   }
 
+  /** Envia o link de redefinição de senha. O token vai no fragmento (`#`), que não chega aos logs do proxy. */
+  async sendPasswordResetEmail(toEmail: string, rawToken: string): Promise<void> {
+    const { transport, from } = await this.getTransportAndFrom();
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const link = `${frontendUrl}/reset-password#token=${encodeURIComponent(rawToken)}`;
+
+    await transport.sendMail({
+      from,
+      to: toEmail,
+      subject: 'Redefina sua senha — Projeto.io',
+      text: `Olá!\n\nPara definir uma nova senha no Projeto.io, abra o link abaixo (válido por 1 hora):\n${link}\n\nSe você não fez este pedido, ignore este e-mail: sua senha continua a mesma.`,
+      html: `<p>Olá!</p><p>Para definir uma nova senha no Projeto.io, abra o link abaixo (válido por 1 hora):</p><p><a href="${link}">${link}</a></p><p>Se você não fez este pedido, ignore este e-mail: sua senha continua a mesma.</p>`,
+    });
+  }
+
   /**
    * Envia uma notificação do sistema (vencimento de tarefa, atribuição) por e-mail, respeitando
    * as preferências de canal do usuário (ver `NotificationsService.dispatchChannels`).

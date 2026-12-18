@@ -163,6 +163,9 @@ export function LoginPage() {
             <Button type="submit" disabled={loading || (turnstileEnabled && !turnstileToken)} className="w-full">
               {loading ? 'Entrando...' : 'Entrar'}
             </Button>
+            <p className="mt-3 text-center text-xs">
+              <Link to="/reset-password" className="text-indigo-400">Esqueci minha senha</Link>
+            </p>
             <p className="mt-3 text-center text-xs text-slate-500">
               Não tem conta? <Link to="/register" className="text-indigo-400">Cadastre-se</Link>
             </p>

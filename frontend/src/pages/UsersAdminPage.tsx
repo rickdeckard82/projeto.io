@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Dialog from '@radix-ui/react-dialog';
-import { anonymizeUser, createUser, deactivateUser, listUsers, updateUserRole } from '../api/users';
+import { anonymizeUser, createUser, deactivateUser, listUsers, updateUser, updateUserRole } from '../api/users';
 import { queryKeys } from '../api/queryKeys';
 import { useAuth } from '../auth/AuthContext';
 import { GlobalRole, User } from '../types';
@@ -19,6 +19,7 @@ export function UsersAdminPage() {
   const queryClient = useQueryClient();
   const { data: users, isLoading } = useQuery({ queryKey: queryKeys.users, queryFn: listUsers });
   const [createOpen, setCreateOpen] = useState(false);
+  const [passwordTarget, setPasswordTarget] = useState<User | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<User | null>(null);
   const [anonymizeTarget, setAnonymizeTarget] = useState<User | null>(null);
 
@@ -85,6 +86,13 @@ export function UsersAdminPage() {
               <Button
                 variant="ghost"
                 disabled={u.id === currentUser?.id || u.isActive === false}
+                onClick={() => setPasswordTarget(u)}
+              >
+                Alterar senha
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={u.id === currentUser?.id || u.isActive === false}
                 onClick={() => setDeactivateTarget(u)}
               >
                 Desativar
@@ -98,6 +106,7 @@ export function UsersAdminPage() {
       </ul>
 
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {passwordTarget && <ChangePasswordDialog user={passwordTarget} onClose={() => setPasswordTarget(null)} />}
 
       <ConfirmDialog
         open={!!deactivateTarget}
@@ -117,6 +126,80 @@ export function UsersAdminPage() {
         onCancel={() => setAnonymizeTarget(null)}
       />
     </div>
+  );
+}
+
+function ChangePasswordDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: () => updateUser(user.id, { password }),
+    onSuccess: onClose,
+    onError: (err: any) => setError(err?.response?.data?.message || 'Falha ao alterar a senha'),
+  });
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (password !== confirmation) {
+      setError('As senhas não conferem.');
+      return;
+    }
+    setError(null);
+    mutation.mutate();
+  };
+
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/60" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-slate-800 bg-slate-900 p-5 shadow-xl">
+          <Dialog.Title className="mb-2 text-sm font-semibold text-slate-100">
+            Alterar senha de {user.fullName}
+          </Dialog.Title>
+          <Dialog.Description className="mb-4 text-xs text-slate-400">
+            As sessões abertas, os dispositivos confiáveis e as chaves de API dessa pessoa serão encerrados.
+          </Dialog.Description>
+          <form onSubmit={onSubmit}>
+            <label htmlFor="admin-new-password" className="mb-1 block text-xs text-slate-400">
+              Nova senha (mínimo de 8 caracteres)
+            </label>
+            <input
+              id="admin-new-password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mb-3 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+            <label htmlFor="admin-confirm-password" className="mb-1 block text-xs text-slate-400">
+              Confirme a nova senha
+            </label>
+            <input
+              id="admin-confirm-password"
+              type="password"
+              required
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+              className="mb-3 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+            {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={mutation.isPending}>
+                {mutation.isPending ? 'Salvando...' : 'Alterar senha'}
+              </Button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

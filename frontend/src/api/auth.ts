@@ -90,3 +90,13 @@ export async function resendVerification(email: string) {
   const res = await apiClient.post('/auth/resend-verification', { email });
   return res.data;
 }
+
+export async function forgotPassword(email: string, turnstileToken?: string | null): Promise<{ message: string }> {
+  const res = await apiClient.post('/auth/forgot-password', { email }, turnstileConfig(turnstileToken));
+  return res.data;
+}
+
+export async function resetPassword(token: string, password: string): Promise<{ message: string }> {
+  const res = await apiClient.post('/auth/reset-password', { token, password });
+  return res.data;
+}

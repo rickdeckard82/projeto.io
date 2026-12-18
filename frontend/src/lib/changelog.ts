@@ -17,6 +17,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.22.2',
+    date: '2026-12-18',
+    changes: [
+      'O código da verificação em duas etapas é aceito com até 30 segundos de diferença, evitando "Código inválido" em códigos corretos.',
+    ],
+  },
+  {
     version: '1.22.1',
     date: '2026-12-18',
     changes: [

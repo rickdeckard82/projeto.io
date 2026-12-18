@@ -15,11 +15,26 @@ import { ProjectMemberGuard } from './common/guards/project-member.guard.js';
 import { UsersService } from './users/users.service.js';
 import { hashToken } from './common/utils/token-hash.util.js';
 import bcrypt from 'bcryptjs';
+import { authenticator } from 'otplib';
+import { TwoFactorService } from './auth/two-factor.service.js';
+import { encrypt } from './common/utils/crypto.util.js';
 
 test('token de desafio do 2FA não vale como token de acesso', () => {
   const jwt = new JwtService();
   const challenge = jwt.sign({ sub: 'u1', purpose: '2fa' }, { secret: twoFactorChallengeSecret(), expiresIn: '5m' });
   assert.throws(() => jwt.verify(challenge, { secret: jwtAccessSecret() }));
+});
+
+test('ativação do 2FA tolera um código vizinho (±30 s), mas não mais velho', async () => {
+  process.env.ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64');
+  const secret = authenticator.generateSecret();
+  const prisma = { user: { findUnique: async () => ({ twoFactorSecret: encrypt(secret) }), update: async () => ({}) } };
+  const service = new TwoFactorService(prisma as any, null as any, null as any);
+  const codeAt = (offsetMs: number) => authenticator.clone({ epoch: Date.now() + offsetMs }).generate(secret);
+
+  assert.equal((await service.enable('u1', codeAt(-30_000))).recoveryCodes.length, 8);
+  assert.equal((await service.enable('u1', codeAt(30_000))).recoveryCodes.length, 8);
+  await assert.rejects(service.enable('u1', codeAt(-90_000)), /Código inválido/);
 });
 
 test('recorrência mensal respeita o fim do mês', () => {

@@ -18,6 +18,9 @@ import { hashToken } from '../common/utils/token-hash.util.js';
 import { TWO_FACTOR_CHALLENGE_PURPOSE } from './two-factor-challenge.constants.js';
 import { twoFactorChallengeSecret } from '../common/config/security-env.js';
 
+// Aceita o código anterior e o próximo (±30 s, RFC 6238): o padrão do otplib é tolerância zero.
+authenticator.options = { window: 1 };
+
 const RECOVERY_CODE_COUNT = 8;
 /** Deve bater com o `maxAge` do cookie `device_token` setado em `AuthController.verifyTwoFactor`. */
 const DEVICE_TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias

@@ -6,6 +6,11 @@ body {
   @apply bg-slate-950 text-slate-100;
 }
 
+/* Prende os z-index da página aqui dentro: modais e menus (portais no body) ficam sempre por cima. */
+#root {
+  isolation: isolate;
+}
+
 .markdown-preview h1,
 .markdown-preview h2,
 .markdown-preview h3 {

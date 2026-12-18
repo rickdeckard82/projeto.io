@@ -17,6 +17,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.22.1',
+    date: '2026-12-18',
+    changes: [
+      'A janela de ativação da verificação em duas etapas não fica mais escondida atrás da página; a correção vale para todas as janelas do app.',
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-11-25',
     changes: ['No quadro, linhas curvas ligam cada tarefa às suas subtarefas, na cor do status da subtarefa.'],
